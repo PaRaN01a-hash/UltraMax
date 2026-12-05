@@ -4,7 +4,7 @@ const path = require("path");
 const { CATALOG_DEFS, resolveCatalogId } = require("../catalogs/catalog-defs");
 
 const ARTWORK_ROOT = path.resolve(process.env.ULTRAMAX_ARTWORK_ROOT || "/home/ubuntu/images");
-const ULTRAMAX_ARTWORK_HOSTS = new Set(["ultramax.vip", "ultramax.vip"]);
+const ULTRAMAX_ARTWORK_HOSTS = new Set(["ultramax.vip", "beta.ultramax.vip", "dev.ultramax.vip"]);
 const DEFAULT_ARTWORK_MIGRATIONS = new Map([
   ["/images/documentaries/true-crime-cover.jpg", "/images/documentaries/true-crime.png"],
   ["/images/documentaries/true-crime-focus.jpg", "/images/documentaries/true-crime.png"],
@@ -44,8 +44,26 @@ function versionUltraMaxArtworkUrl(value) {
   }
 }
 
-function normalizeCollectionCatalogs(collections) {
+// Collection exports can outlive a Nuvio addon reinstall or profile change.
+// Only known Ultra MAX catalogue sources may be rebound to the currently
+// installed manifest identity. Never alter third-party sources or stored data.
+function isUltraMaxCollectionSourceId(value) {
+  const id = String(value || "").trim();
+  if (id === "com.ultramax" || id === "com.ultramax.dev") return true;
+  if (/^com\.ultramax\.nuvio\.[a-z0-9_-]+(?:\.[a-z0-9_-]+)?$/i.test(id)) return true;
+  try {
+    const url = new URL(id);
+    return url.protocol === "https:" &&
+      ["ultramax.vip", "dev.ultramax.vip", "beta.ultramax.vip"].includes(url.hostname) &&
+      /^\/[cn]\/[^/]+(?:\/p\/[^/]+)?\/manifest\.json$/i.test(url.pathname);
+  } catch (_) {
+    return false;
+  }
+}
+
+function normalizeCollectionCatalogs(collections, options = {}) {
   if (!Array.isArray(collections)) return [];
+  const installedAddonId = String(options.installedAddonId || "").trim();
   const normalizeSource = source => {
     if (!source || typeof source !== "object" || !source.catalogId) return source;
     const catalogId = resolveCatalogId(String(source.catalogId));
@@ -53,7 +71,10 @@ function normalizeCollectionCatalogs(collections) {
     return {
       ...source,
       catalogId,
-      ...(def && (def.type === "movie" || def.type === "series" || def.type === "tv") ? { type: def.type } : {})
+      ...(def && (def.type === "movie" || def.type === "series" || def.type === "tv") ? { type: def.type } : {}),
+      ...(def && installedAddonId && isUltraMaxCollectionSourceId(source.addonId)
+        ? { addonId: installedAddonId }
+        : {})
     };
   };
   return collections.map(collection => ({
@@ -73,4 +94,4 @@ function normalizeCollectionCatalogs(collections) {
       : collection?.folders
   }));
 }
-module.exports = { normalizeCollectionCatalogs, versionUltraMaxArtworkUrl };
+module.exports = { normalizeCollectionCatalogs, isUltraMaxCollectionSourceId, versionUltraMaxArtworkUrl };

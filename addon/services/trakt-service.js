@@ -18,7 +18,7 @@ async function refreshTraktToken(userToken, config) {
   }
 
   try {
-    const res = await axios.post('https://api.trakt.tv/oauth/token', {
+    const res = await axios.post('https://auth.trakt.tv/oauth/token', {
       refresh_token: config.traktRefreshToken,
       client_id: process.env.TRAKT_CLIENT_ID,
       client_secret: process.env.TRAKT_CLIENT_SECRET,
@@ -58,6 +58,53 @@ async function getValidTraktToken(userToken, config) {
 
 function buildTraktRecommendationsPath(type) {
   return type === "series" ? "/recommendations/shows" : "/recommendations/movies";
+}
+
+const _traktPublicListIdCache = new Map();
+const TRAKT_PUBLIC_LIST_CACHE_TTL = 6 * 60 * 60 * 1000;
+
+function parseTraktPublicListRef(value) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  if (/^\d+$/.test(text)) return { kind: "id", id: String(Number(text)) };
+
+  let user = null;
+  let slug = null;
+  try {
+    const url = new URL(text);
+    if (!/^(?:www\.)?trakt\.tv$/i.test(url.hostname)) return null;
+    const match = url.pathname.match(/^\/users\/([^/]+)\/lists\/([^/?#]+)/i);
+    if (!match) return null;
+    user = decodeURIComponent(match[1]);
+    slug = decodeURIComponent(match[2]);
+  } catch (_) {
+    const match = text.match(/^([^/\s]+)\/([^/\s]+)$/);
+    if (!match) return null;
+    user = match[1];
+    slug = match[2];
+  }
+
+  if (!user || !slug) return null;
+  return { kind: "slug", user, slug, key: `${user}/${slug}`.toLowerCase() };
+}
+
+async function resolveTraktPublicListId(value, traktClientId) {
+  const ref = parseTraktPublicListRef(value);
+  if (!ref) return null;
+  if (ref.kind === "id") return ref.id;
+
+  const cached = _traktPublicListIdCache.get(ref.key);
+  if (cached && Date.now() - cached.at < TRAKT_PUBLIC_LIST_CACHE_TTL) return cached.id;
+
+  const data = await fetchTrakt(
+    `/users/${encodeURIComponent(ref.user)}/lists/${encodeURIComponent(ref.slug)}?extended=full`,
+    traktClientId
+  );
+  const id = Number(data?.ids?.trakt || data?.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const resolved = String(id);
+  _traktPublicListIdCache.set(ref.key, { id: resolved, at: Date.now() });
+  return resolved;
 }
 
 function buildTraktPublicListPath(listId, type, skip = 0) {
@@ -108,7 +155,18 @@ async function handleTraktCatalog(
     }
 
     case "trakt_public_list": {
-      const path = buildTraktPublicListPath(runtimeDeps?.publicList?.listId, type, runtimeDeps?.skip);
+      const listRef =
+        runtimeDeps?.publicList?.listId ||
+        runtimeDeps?.publicList?.listUrl ||
+        runtimeDeps?.publicList?.value;
+      let listId = null;
+      try {
+        listId = await resolveTraktPublicListId(listRef, traktClientId);
+      } catch (error) {
+        console.warn(`[Trakt] Public list lookup failed: ${error.message}`);
+        return { metas: [] };
+      }
+      const path = buildTraktPublicListPath(listId, type, runtimeDeps?.skip);
       if (!path) return { metas: [] };
       const data = await fetchTrakt(path, traktClientId);
       return {
@@ -190,5 +248,7 @@ module.exports = {
   handleTraktCatalog,
   getValidTraktToken,
   buildTraktRecommendationsPath,
-  buildTraktPublicListPath
+  buildTraktPublicListPath,
+  parseTraktPublicListRef,
+  resolveTraktPublicListId
 };

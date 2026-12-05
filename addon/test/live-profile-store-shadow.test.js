@@ -173,21 +173,34 @@ test("missing-profile fallback is observed without affecting the caller", async 
   assert.equal(status.counters.live_shadow_missing_profile_fallback_total, 1);
 });
 
-test("PG failures never alter the synchronous JSON read boundary", async () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "live-shadow-config-store-"));
-  const json = { fixture: { marker: "json-authority" } };
-  fs.writeFileSync(path.join(temp, "configs.json"), JSON.stringify(json));
+test("disabled profile-store adapter preserves JSON-only reads without PostgreSQL", async () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "profile-store-json-boundary-"));
   const oldDataDir = process.env.DATA_DIR;
-  process.env.DATA_DIR = temp;
+  const oldEnabled = process.env.PROFILE_STORE_ENABLED;
   const modulePath = require.resolve("../utils/config-store");
-  delete require.cache[modulePath];
-  const store = require("../utils/config-store");
-  store.configureLiveProfileStoreShadow({ observe() { throw new Error("database raw-secret"); } });
-  const returned = await store.readConfig("fixture");
-  assert.strictEqual(returned, store.loadConfigs().fixture);
-  assert.equal(returned.marker, "json-authority");
-  if (oldDataDir === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = oldDataDir;
-  delete require.cache[modulePath];
+  try {
+    const json = { fixture: { marker: "json-authority" } };
+    fs.writeFileSync(path.join(temp, "configs.json"), JSON.stringify(json));
+    process.env.DATA_DIR = temp;
+    process.env.PROFILE_STORE_ENABLED = "false";
+    delete require.cache[modulePath];
+    const store = require("../utils/config-store");
+    const { createProfileStoreAdapter } = require("../utils/profile-store-adapter");
+    let pgCalls = 0;
+    const adapter = createProfileStoreAdapter({ enabled: false, pool: { async query() { pgCalls++; throw Error("unexpected PG call"); } } });
+    store.configureProfileStoreAdapter(adapter);
+    const returned = await store.readConfig("fixture");
+    assert.deepEqual(returned, json.fixture);
+    assert.notStrictEqual(returned, store.loadConfigs().fixture);
+    returned.marker = "changed";
+    assert.equal(store.loadConfigs().fixture.marker, "json-authority");
+    assert.equal(pgCalls, 0);
+  } finally {
+    delete require.cache[modulePath];
+    if (oldDataDir === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = oldDataDir;
+    if (oldEnabled === undefined) delete process.env.PROFILE_STORE_ENABLED; else process.env.PROFILE_STORE_ENABLED = oldEnabled;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });
 
 test("failure classes stay background-only and bounded", async t => {

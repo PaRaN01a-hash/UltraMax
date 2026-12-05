@@ -31,6 +31,15 @@ const CATALOG_DEFS = {
   amazon_series:      { name:"Amazon",          type:"series", handler:"tmdb_provider", provider: 9, rotation:"daily" },
   disney_movies:      { name:"Disney+",         type:"movie",  handler:"tmdb_provider", provider: 337, rotation:"daily" },
   disney_series:      { name:"Disney+",         type:"series", handler:"tmdb_provider", provider: 337, rotation:"daily" },
+  // Kaptain collaboration • Streaming Services. Use explicit region-aware TMDB Discover
+  // (tmdb_provider defaults to US, which is wrong for Crave and Hayu).
+  amcplus_movies:       { name:"AMC+",                    type:"movie",  handler:"tmdb_discover", provider:526, watchRegion:"US", sortBy:"popularity.desc" },
+  amcplus_series:       { name:"AMC+",                    type:"series", handler:"tmdb_discover", provider:526, watchRegion:"US", sortBy:"popularity.desc" },
+  crave_movies:         { name:"Crave",                   type:"movie",  handler:"tmdb_discover", provider:230, watchRegion:"CA", sortBy:"popularity.desc" },
+  crave_series:         { name:"Crave",                   type:"series", handler:"tmdb_discover", provider:230, watchRegion:"CA", sortBy:"popularity.desc" },
+  hayu_series:          { name:"Hayu",                    type:"series", handler:"tmdb_discover", provider:223, watchRegion:"CA", sortBy:"popularity.desc" },
+  magellan_movies:      { name:"Magellan TV Documentaries", type:"movie",  handler:"tmdb_discover", provider:551, watchRegion:"US", genre:99, sortBy:"popularity.desc" },
+  magellan_series:      { name:"Magellan TV Docuseries", type:"series", handler:"tmdb_discover", provider:551, watchRegion:"US", genre:99, sortBy:"popularity.desc" },
   tubi_movies:        { name:"Tubi",            type:"movie",  handler:"tmdb_provider", provider: 73, rotation:"daily" },
   tubi_series:        { name:"Tubi",            type:"series", handler:"tmdb_provider", provider: 73, rotation:"daily" },
   pluto_movies:       { name:"Pluto TV",        type:"movie",  handler:"tmdb_provider", provider: 300, rotation:"daily" },
@@ -72,7 +81,7 @@ const CATALOG_DEFS = {
   comedy_movies:      { name:"Comedy",          type:"movie",  handler:"tmdb_genre", genre: 35, rotation:"daily" },
   comedy_series:      { name:"Comedy",          type:"series", handler:"tmdb_genre", genre: 35, rotation:"daily" },
   horror_movies:      { name:"Horror",          type:"movie",  handler:"tmdb_genre", genre: 27, rotation:"daily" },
-  horror_series:      { name:"Horror",          type:"series", handler:"tmdb_genre", genre: 27, rotation:"daily" },
+  horror_series:      { name:"Horror",          type:"series", handler:"tmdb_keyword", keyword: 315058, excludeAnimation: true, rotation:"daily" },
   scifi_movies:       { name:"Sci-Fi",          type:"movie",  handler:"tmdb_genre", genre: 878, rotation:"daily" },
   scifi_series:       { name:"Sci-Fi",          type:"series", handler:"tmdb_genre", genre: 878, rotation:"daily" },
   documentary_movies: { name:"Documentary",     type:"movie",  handler:"tmdb_genre", genre: 99, rotation:"daily" },
@@ -91,14 +100,14 @@ const CATALOG_DEFS = {
   adventure_movies:   { name:"Adventure",        type:"movie",  handler:"tmdb_genre",    genre: 12, rotation:"daily" },
   adventure_series:   { name:"Adventure",        type:"series", handler:"tmdb_genre",    genre: 10759, rotation:"daily" },
   history_movies:     { name:"History",          type:"movie",  handler:"tmdb_genre",    genre: 36, rotation:"daily" },
-  history_series:     { name:"History",          type:"series", handler:"tmdb_genre",    genre: 10767, rotation:"daily" },
+  history_series:     { name:"History",          type:"series", handler:"tmdb_keyword",  keyword:"15126|321490|15012|159862|239635", excludeAnimation:true, minVoteCount:50, rotation:"daily" },
   romcom_movies:      { name:"Rom-Com",          type:"movie",  handler:"tmdb_genre",    genre: 10749, rotation:"daily" },
   reality_series:     { name:"Reality TV",       type:"series", handler:"tmdb_genre",    genre: 10764, rotation:"daily" },
   war_movies:         { name:"War",              type:"movie",  handler:"tmdb_genre",    genre: 10752, rotation:"daily" },
   war_series:         { name:"War & Politics",   type:"series", handler:"tmdb_genre",    genre: 10768, rotation:"daily" },
   western_movies:     { name:"Western",          type:"movie",  handler:"tmdb_genre",    genre: 37, rotation:"daily" },
   curiosity_movies:   { name:"Curiosity",        type:"movie",  handler:"tmdb_genre",    genre: 99, rotation:"daily" },
-  curiosity_series:   { name:"Curiosity",        type:"series", handler:"tmdb_genre",    genre: 10767, rotation:"daily" },
+  curiosity_series:   { name:"Curiosity",        type:"series", handler:"tmdb_genre",    genre: 99, rotation:"daily" },
   new_movies:         { name:"New Releases",     type:"movie",  handler:"tmdb_genre",    genre: 28, sortBy:"primary_release_date.desc" },
   new_action_movies: {
     name: "New Action Movies",
@@ -672,6 +681,26 @@ const CATALOG_DEFS = {
     minVoteCount: 500,
     sortBy: "vote_average.desc"
   },
+  theme_kids_popular_family_movies: {
+    name: "Popular Family Movies",
+    type: "movie",
+    handler: "tmdb_discover",
+    genre: 10751,
+    originalLanguage: "en",
+    minVoteCount: 100,
+    sortBy: "popularity.desc"
+  },
+  theme_kids_new_family_movies: {
+    name: "New Family Movies",
+    type: "movie",
+    handler: "tmdb_discover",
+    genre: 10751,
+    originalLanguage: "en",
+    releaseDateFrom: "today-730d",
+    releaseDateTo: "today",
+    minVoteCount: 10,
+    sortBy: "primary_release_date.desc"
+  },
   theme_kids_top_series: {
     name: "Top Rated Kids Series",
     type: "series",
@@ -680,6 +709,15 @@ const CATALOG_DEFS = {
     originalLanguage: "en",
     minVoteCount: 120,
     sortBy: "vote_average.desc"
+  },
+  theme_kids_popular_series: {
+    name: "Popular Kids Series",
+    type: "series",
+    handler: "tmdb_discover",
+    genre: 10762,
+    originalLanguage: "en",
+    minVoteCount: 25,
+    sortBy: "popularity.desc"
   },
   theme_kids_new_series: {
     name: "New Kids Series",
@@ -691,6 +729,26 @@ const CATALOG_DEFS = {
     airDateTo: "today",
     minVoteCount: 8,
     sortBy: "first_air_date.desc"
+  },
+  theme_kids_cbeebies_series: {
+    name: "CBeebies",
+    type: "series",
+    handler: "tmdb_discover",
+    genre: 10762,
+    network: 166,
+    originalLanguage: "en",
+    minVoteCount: 1,
+    sortBy: "popularity.desc"
+  },
+  theme_kids_nick_jr_series: {
+    name: "Nick Jr",
+    type: "series",
+    handler: "tmdb_discover",
+    genre: 10762,
+    network: 35,
+    originalLanguage: "en",
+    minVoteCount: 5,
+    sortBy: "popularity.desc"
   },
   theme_kids_disney_junior_series: {
     name: "Disney Junior",
@@ -708,6 +766,36 @@ const CATALOG_DEFS = {
     handler: "tmdb_discover",
     genre: 10762,
     network: 122,
+    originalLanguage: "en",
+    minVoteCount: 10,
+    sortBy: "popularity.desc"
+  },
+  theme_kids_nickelodeon_series: {
+    name: "Nickelodeon Kids",
+    type: "series",
+    handler: "tmdb_discover",
+    genre: 10762,
+    network: 13,
+    originalLanguage: "en",
+    minVoteCount: 10,
+    sortBy: "popularity.desc"
+  },
+  theme_kids_cartoon_network_series: {
+    name: "Cartoon Network Kids",
+    type: "series",
+    handler: "tmdb_discover",
+    genre: 10762,
+    network: 56,
+    originalLanguage: "en",
+    minVoteCount: 10,
+    sortBy: "popularity.desc"
+  },
+  theme_kids_disney_channel_series: {
+    name: "Disney Channel Kids",
+    type: "series",
+    handler: "tmdb_discover",
+    genre: 10762,
+    network: 54,
     originalLanguage: "en",
     minVoteCount: 10,
     sortBy: "popularity.desc"
@@ -1791,6 +1879,18 @@ const MDB_ID_ALIASES = {
 function resolveCatalogId(id) {
   return MDB_ID_ALIASES[id] || id;
 }
+
+
+
+
+
+
+
+
+
+
+
+
 
 module.exports = {
   CATALOG_DEFS,

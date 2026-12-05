@@ -264,15 +264,26 @@ function getStreamResourceTypes(config) {
   return types;
 }
 
+function buildScopedStreamResource(config) {
+  const types = getStreamResourceTypes(config);
+  const sportsPrefixes = getManifestIdPrefixes(config).filter(
+    prefix => prefix === "sports:" || prefix === "nuvio_sport_"
+  );
+  if (sportsPrefixes.includes("sports:") && !types.includes("movie")) {
+    types.unshift("movie");
+  }
+  if (!types.length) return null;
+  if (hasExternalStreamResource(config)) return { name: "stream", types };
+  return { name: "stream", types, idPrefixes: sportsPrefixes };
+}
+
 function buildManifestResources(config) {
-  const streamTypes = getStreamResourceTypes(config);
-  return streamTypes.length > 0
-    ? ["catalog", "meta", { name: "stream", types: streamTypes }]
-    : ["catalog", "meta"];
+  const streamResource = buildScopedStreamResource(config);
+  return ["catalog", "meta", ...(streamResource ? [streamResource] : [])];
 }
 
 function shouldAdvertiseStreamResource(config) {
-  return getStreamResourceTypes(config).length > 0;
+  return Boolean(buildScopedStreamResource(config));
 }
 
 function shouldUpdateLastAccess(config) {

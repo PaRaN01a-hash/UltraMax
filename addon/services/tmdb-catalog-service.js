@@ -6,6 +6,12 @@ const TMDB_DISCOVER_FIELDS = new Set([
   "genres",
   "keyword",
   "keywords",
+  "excludeGenre",
+  "excludeGenres",
+  "excludeKeyword",
+  "excludeKeywords",
+  "genreMatch",
+  "excludeGenreMatch",
   "provider",
   "providers",
   "watchRegion",
@@ -44,6 +50,16 @@ const ISO_3166_1_ALPHA_2 = new Set((
 const ISO_639_1_ALPHA_2 = new Set((
   "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu"
 ).split(" "));
+
+// TMDB discover supports pipe-separated OR language/country filters. Validate each
+// member rather than accepting an unbounded raw query fragment.
+const TMDB_EXTRA_LANGUAGE_CODES = new Set(["cn", "yue"]); // TMDB Cantonese identifiers
+function isValidDiscoverCodeList(value, allowed, extras) {
+  if(typeof value !== "string" || value.length > 180) return false;
+  const codes = value.split("|");
+  if(codes.length < 1 || codes.length > 20 || new Set(codes).size !== codes.length) return false;
+  return codes.every(code => allowed.has(code) || (extras && extras.has(code)));
+}
 
 function invalidDiscoverDefinition(message) {
   return new TypeError(`Invalid tmdb_discover definition: ${message}`);
@@ -156,6 +172,12 @@ function buildTmdbDiscoverUrl({
   if (!Number.isInteger(page) || page < 1 || page > 500) {
     throw invalidDiscoverDefinition("page must be an integer from 1 through 500");
   }
+  if (def.genreMatch !== undefined && !["all", "any"].includes(def.genreMatch)) {
+    throw invalidDiscoverDefinition("genreMatch must be all or any");
+  }
+  if (def.excludeGenreMatch !== undefined && !["all", "any"].includes(def.excludeGenreMatch)) {
+    throw invalidDiscoverDefinition("excludeGenreMatch must be all or any");
+  }
   if (!TMDB_DISCOVER_SORTS.has(def.sortBy)) {
     throw invalidDiscoverDefinition("sortBy is missing or unsupported");
   }
@@ -174,6 +196,8 @@ function buildTmdbDiscoverUrl({
 
   const genres = normalizeIdList(def, "genre", "genres");
   const keywords = normalizeIdList(def, "keyword", "keywords");
+  const excludeGenres = normalizeIdList(def, "excludeGenre", "excludeGenres");
+  const excludeKeywords = normalizeIdList(def, "excludeKeyword", "excludeKeywords");
   const providers = normalizeIdList(def, "provider", "providers");
   const networks = normalizeIdList(def, "network", "networks");
   const companies = normalizeIdList(def, "company", null);
@@ -188,11 +212,11 @@ function buildTmdbDiscoverUrl({
   if (def.watchRegion !== undefined && !ISO_3166_1_ALPHA_2.has(def.watchRegion)) {
     throw invalidDiscoverDefinition("watchRegion must be a valid 2-letter uppercase ISO 3166-1 country code");
   }
-  if (def.originalLanguage !== undefined && !ISO_639_1_ALPHA_2.has(def.originalLanguage)) {
-    throw invalidDiscoverDefinition("originalLanguage must be a valid 2-letter lowercase ISO 639-1 language code");
+  if (def.originalLanguage !== undefined && !isValidDiscoverCodeList(def.originalLanguage, ISO_639_1_ALPHA_2, TMDB_EXTRA_LANGUAGE_CODES)) {
+    throw invalidDiscoverDefinition("originalLanguage must contain 1-20 valid TMDB language codes separated by |");
   }
-  if (def.originCountry !== undefined && !ISO_3166_1_ALPHA_2.has(def.originCountry)) {
-    throw invalidDiscoverDefinition("originCountry must be a valid 2-letter uppercase ISO 3166-1 country code");
+  if (def.originCountry !== undefined && !isValidDiscoverCodeList(def.originCountry, ISO_3166_1_ALPHA_2)) {
+    throw invalidDiscoverDefinition("originCountry must contain 1-20 valid 2-letter ISO 3166-1 country codes separated by |");
   }
   if (def.minRating !== undefined && (
     typeof def.minRating !== "number" ||
@@ -239,8 +263,10 @@ function buildTmdbDiscoverUrl({
   const params = new URLSearchParams();
   params.set("api_key", TMDB_KEY);
   params.set("include_adult", includeAdult ? "true" : "false");
-  if (genres) params.set("with_genres", genres);
+  if (genres) params.set("with_genres", def.genreMatch === "all" ? genres.replaceAll("|", ",") : genres);
   if (keywords) params.set("with_keywords", keywords);
+  if (excludeGenres) params.set("without_genres", def.excludeGenreMatch === "all" ? excludeGenres.replaceAll("|", ",") : excludeGenres);
+  if (excludeKeywords) params.set("without_keywords", excludeKeywords);
   if (providers) params.set("with_watch_providers", providers);
   if (def.watchRegion !== undefined) params.set("watch_region", def.watchRegion);
   if (networks) params.set("with_networks", networks);
@@ -322,6 +348,8 @@ function buildTmdbCatalogUrl({
     case "tmdb_keyword":
       url = `https://api.themoviedb.org/3/discover/${tmdbType}?api_key=${TMDB_KEY}&include_adult=${includeAdult ? "true" : "false"}&with_keywords=${def.keyword}&sort_by=popularity.desc&page=${page}${ratingParam}${languageParam}`;
       if (def.lang) url += `&with_original_language=${def.lang}`;
+      if (def.excludeAnimation) url += "&without_genres=16";
+      if (Number.isInteger(def.minVoteCount) && def.minVoteCount >= 0) url += `&vote_count.gte=${def.minVoteCount}`;
       break;
 
     case "tmdb_company":

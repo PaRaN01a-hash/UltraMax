@@ -22,21 +22,20 @@ const {
 const PRESETS = {
   minimal: ["resolution"],
   compact: ["resolution", "size", "source"],
-  detailed: ["title", "resolution", "source", "codec", "languages", "audio", "size", "seeders"]
+  detailed: ["title", "resolution", "source", "codec", "languages", "subtitles", "audio", "duration", "size", "seeders"]
 };
 
-const FIELD_KEYS = ["title", "resolution", "size", "bitrate", "source", "codec", "languages", "audio", "seeders", "provider"];
+const FIELD_KEYS = ["title", "resolution", "size", "bitrate", "source", "codec", "languages", "subtitles", "audio", "duration", "quality", "seeders", "provider"];
 
 // Fields available to the custom field-list AND the template engine.
-// sizeBytes/bitrateMbps/seedersNum are numeric variants for template comparators
-// (e.g. {bitrateMbps::>20[...]}) and aren't shown in the field-list UI.
-// language/languageEmoji expose the primary detected label and flag to code templates.
+// Numeric variants support safe comparisons and AIOStreams-style format modifiers.
 const TEMPLATE_FIELD_KEYS = FIELD_KEYS.concat([
   "language",
   "languageEmoji",
   "sizeBytes",
   "bitrateMbps",
-  "seedersNum"
+  "seedersNum",
+  "durationSeconds"
 ]);
 
 const FIELD_ICONS = {
@@ -47,7 +46,10 @@ const FIELD_ICONS = {
   source: "🎞️",
   codec: "🎛️",
   languages: "🌐",
+  subtitles: "💬",
   audio: "🔊",
+  duration: "⏱️",
+  quality: "✨",
   seeders: "👤",
   provider: "⚙️"
 };
@@ -98,6 +100,14 @@ function normaliseDurationSeconds(value) {
   return seconds >= 60 && seconds <= 43200 ? seconds : 0;
 }
 
+function formatDuration(seconds) {
+  const total = Math.round(Number(seconds) || 0);
+  if (!total || total < 60) return null;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return hours ? (minutes ? `${hours}h ${minutes}m` : `${hours}h`) : `${minutes}m`;
+}
+
 function firstMatch(text, patterns) {
   for (const [re, label] of patterns) {
     if (re.test(text)) return label;
@@ -119,7 +129,7 @@ function extractStreamFields(stream, addonName) {
   ]);
 
   const behaviorHints = stream.behaviorHints || {};
-  const sizeBytes = Number(behaviorHints.videoSize || 0);
+  const sizeBytes = Number(stream.size || behaviorHints.videoSize || 0);
   const sizeMatch = text.match(/([\d.]+\s?(?:GB|MB))/i);
   const size = formatBytes(sizeBytes) || (sizeMatch ? sizeMatch[1] : null);
 
@@ -130,6 +140,7 @@ function extractStreamFields(stream, addonName) {
   const durationSeconds = normaliseDurationSeconds(
     stream.duration || behaviorHints.duration || behaviorHints.videoDuration
   );
+  const duration = formatDuration(durationSeconds);
   const derivedBitrateMbps = sizeBytes && durationSeconds
     ? (sizeBytes * 8) / durationSeconds / 1000000
     : 0;
@@ -166,6 +177,22 @@ function extractStreamFields(stream, addonName) {
   const languageFields = describeStreamLanguages(detectedLanguages);
   const languages = languageFields.languages;
 
+  const subtitleValues = stream.subtitles || behaviorHints.subtitles || [];
+  const subtitleFields = describeStreamLanguages(
+    detectStreamLanguages({ languages: subtitleValues })
+  );
+  const subtitles = subtitleFields.languages ||
+    (typeof subtitleValues === "string"
+      ? subtitleValues.trim() || null
+      : (Array.isArray(subtitleValues) && subtitleValues.length) ||
+        (subtitleValues && typeof subtitleValues === "object" && !Array.isArray(subtitleValues)
+          ? "Available"
+          : null)
+        ? "Available"
+        : null);
+
+  const quality = stream.quality || source || null;
+
   return {
     title: filename || rawTitle || rawName || null,
     resolution,
@@ -173,15 +200,19 @@ function extractStreamFields(stream, addonName) {
     bitrate,
     codec,
     languages,
+    subtitles,
     language: languageFields.language,
     languageEmoji: languageFields.languageEmoji,
-    audio,
+    audio: stream.audio || audio,
+    duration,
+    quality,
     source,
     seeders,
     provider: addonName || null,
     sizeBytes: sizeBytes || 0,
     bitrateMbps: bitrateMbps || 0,
-    seedersNum: seeders ? Number(seeders) || 0 : 0
+    seedersNum: seeders ? Number(seeders) || 0 : 0,
+    durationSeconds: durationSeconds || 0
   };
 }
 
@@ -208,6 +239,8 @@ function applyModifier(value, modName, arg) {
   switch (modName) {
     case "upper": return String(value).toUpperCase();
     case "lower": return String(value).toLowerCase();
+    case "bytes": return formatBytes(Number(value)) || "";
+    case "time": return formatDuration(Number(value)) || "";
     case "truncate": {
       const n = parseInt(arg, 10);
       const s = String(value);
@@ -327,7 +360,9 @@ function applyStreamFormat(
     return {
       ...stream,
       ...(name ? { name } : {}),
-      ...(title ? { title } : {})
+      // Nuvio and modern Stremio clients prefer description over legacy title.
+      // Keep them in sync so the selected formatter reaches the stream card.
+      ...(title ? { title, description: title } : {})
     };
   }
 
@@ -350,10 +385,12 @@ function applyStreamFormat(
         .filter(Boolean)
         .join(" ");
 
+  const formattedDetails = parts.join("\n");
   return {
     ...stream,
     name: nameBadge,
-    title: parts.join("\n")
+    title: formattedDetails,
+    description: formattedDetails
   };
 }
 

@@ -13,7 +13,7 @@ ENV ULTRAMAX_WEB_ROOT=/app/web \
     ULTRAMAX_LIVE_SPORTS_ENABLED=false
 
 COPY addon/package*.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 COPY addon/ .
 COPY web/ /app/web/

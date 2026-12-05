@@ -1,8 +1,8 @@
 window.quickAddStream = function(type){
   const CONFIG = {
     comet:      { url: 'https://comet.elfhosted.com',          name: 'Comet' },
-    aiostreams: { url: 'https://streams.maxbase.kozow.com',    name: 'AIOStreams' },
-    stremthru:  { url: 'https://stremthru.maxbase.kozow.com',  name: 'StremThru' },
+    aiostreams: { url: 'https://aio.ultramax.vip',    name: 'AIOStreams' },
+    stremthru:  { url: 'https://stremthru.ultramax.vip',  name: 'StremThru' },
   };
   const svc = CONFIG[type];
   if(!svc) return;

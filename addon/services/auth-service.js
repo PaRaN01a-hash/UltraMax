@@ -9,7 +9,7 @@ const TRAKT_CLIENT_ID = process.env.TRAKT_CLIENT_ID;
 const TRAKT_CLIENT_SECRET = process.env.TRAKT_CLIENT_SECRET;
 const BASE_URL = process.env.BASE_URL || 'https://ultramax.vip';
 const TRAKT_CONFIGURED = !!(TRAKT_CLIENT_ID && TRAKT_CLIENT_SECRET);
-const TRAKT_AUTHORIZE_ENDPOINT = 'https://trakt.tv/oauth/authorize';
+const TRAKT_AUTHORIZE_ENDPOINT = 'https://auth.trakt.tv/oauth/authorize';
 const TRAKT_CALLBACK_URI = new URL('/auth/trakt/callback', BASE_URL).toString();
 
 const { getWatchedIds } = require("./watched-filter");
@@ -86,7 +86,7 @@ function registerAuthRoutes(app, { loadConfigs, saveConfigs, readConfig = async 
     const profileSuffix = profileId ? `&profile=${encodeURIComponent(profileId)}` : '';
 
     try {
-      const response = await axios.post('https://api.trakt.tv/oauth/token', {
+      const response = await axios.post('https://auth.trakt.tv/oauth/token', {
         code,
         client_id: TRAKT_CLIENT_ID,
         client_secret: TRAKT_CLIENT_SECRET,

@@ -63,6 +63,7 @@ function applyBpStyle(bpStyle, imdbId, language, context = {}) {
 
   const mediaType = context.type === "series" ? "series" : "movie";
   let url = String(bpStyle)
+    .split('{tmdb_id|imdb_id}').join(String(context.tmdbId || imdbId || ''))
     .split('{imdb_id}').join(String(imdbId || ''))
     .split('{media_type}').join(mediaType)
     .split('{type}').join(mediaType)
@@ -71,12 +72,13 @@ function applyBpStyle(bpStyle, imdbId, language, context = {}) {
   if (url.includes('/api/poster/')) {
     try {
       const parsed = new URL(url);
+      const isFollowPoster=parsed.searchParams.get('live')==='1';
       const title = String(context.title || '').trim();
       const releaseDate = String(context.releaseDate || '').trim();
       const lang = String(language || 'en').split('-')[0].toLowerCase();
 
       const isHostedPictorium =
-        (parsed.origin === 'https://ultramax.vip' || parsed.origin === 'https://ultramax.vip') &&
+        (parsed.origin === 'https://ultramax.vip' || parsed.origin === 'https://dev.ultramax.vip') &&
         parsed.pathname.includes('/pictorium/api/poster/');
 
       // Ultra MAX already knows the TMDB id for normal catalog/meta results.
@@ -92,15 +94,16 @@ function applyBpStyle(bpStyle, imdbId, language, context = {}) {
         }
       }
 
-      if (isHostedPictorium && !parsed.searchParams.has('rv')) {
+      if (isHostedPictorium && !isFollowPoster && !parsed.searchParams.has('rv')) {
         parsed.searchParams.set('rv', PICTORIUM_RENDER_VERSION);
       }
       if (isHostedPictorium && !parsed.searchParams.has('fmt')) {
         parsed.searchParams.set('fmt', 'webp');
       }
+      if (parsed.searchParams.get('shape') === '{shape}') parsed.searchParams.set('shape', 'poster');
       if (title && !parsed.searchParams.has('title')) parsed.searchParams.set('title', title);
       if (imdbId && !parsed.searchParams.has('imdbId')) parsed.searchParams.set('imdbId', imdbId);
-      if (lang && !parsed.searchParams.has('lang')) parsed.searchParams.set('lang', lang);
+      if (!isFollowPoster && lang && !parsed.searchParams.has('lang')) parsed.searchParams.set('lang', lang);
       if (releaseDate) {
         const dateParam = mediaType === 'series' ? 'fad' : 'rd';
         if (!parsed.searchParams.has(dateParam)) parsed.searchParams.set(dateParam, releaseDate);

@@ -110,6 +110,26 @@ function resolveCatalogIncludeAdult(catalogId, includeAdult) {
     : includeAdult;
 }
 
+function normalizeMdblistCustomRef(value) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const numeric = text.match(/^(?:mdb_)?(\d+)$/i);
+  if (numeric) return numeric[1];
+  if (/^[A-Za-z0-9._-]{1,80}\/[A-Za-z0-9._-]{1,160}$/.test(text)) return text;
+  try {
+    const url = new URL(text);
+    if (!/^(?:www\.)?mdblist\.com$/i.test(url.hostname)) return null;
+    const match = url.pathname.match(/^\/lists\/([^/]+)\/([^/?#]+)/i);
+    if (!match) return null;
+    const author = decodeURIComponent(match[1]);
+    const slug = decodeURIComponent(match[2]);
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(author) || !/^[A-Za-z0-9._-]{1,160}$/.test(slug)) return null;
+    return `${author}/${slug}`;
+  } catch (_) {
+    return null;
+  }
+}
+
 function shouldPreserveKitsuIds(catalogId, userConfig) {
   const animePresentationMode =
     userConfig?.animePresentationMode === "anisync" ? "anisync" : "unified";
@@ -186,8 +206,8 @@ function getCatalogRotationBlock(catalogId, rotation, rotationBlocks = 8) {
  * raw TMDB results before they're converted to metas — filters first, then
  * sorts, so a sort choice always applies to the already-filtered set.
  *
- * Shape: { sortBy, minRating, minVotes, yearFrom, yearTo, excludeAnimation,
- *          excludeDocumentary, excludeTalk, includeAdult }
+ * Shape: { artworkMode, shuffleMode, sortBy, minRating, minVotes, yearFrom,
+ *          yearTo, excludeAnimation, excludeDocumentary, excludeTalk, includeAdult }
  */
 function applyCatalogOverride(results, override) {
   let out = results.slice();
@@ -687,6 +707,49 @@ if (hour >= 6 && hour < 12) {
     const yFrom = customCat.yearFrom || (customCat.config && customCat.config.yearFrom) || '';
     const yTo = customCat.yearTo || (customCat.config && customCat.config.yearTo) || '';
 
+    if (src === 'mdblist') {
+      const listRef = normalizeMdblistCustomRef(val);
+      if (!listRef || !mdbKey) return { metas: [] };
+      return {
+        metas: await mdblistToMetas(
+          listRef,
+          customCat.type || type,
+          mdbKey,
+          rpdbKey,
+          tpKey,
+          maxRating,
+          fanartKey,
+          omdbKey,
+          bpStyle,
+          language,
+          digitalReleaseOnly,
+          userConfig
+        )
+      };
+    }
+
+    if (src === 'trakt') {
+      return await handleTraktCatalog(
+        "trakt_public_list",
+        customCat.type || type,
+        traktUser,
+        language,
+        rpdbKey,
+        tpKey,
+        excludeUnreleased,
+        TRAKT_CLIENT_ID,
+        traktAccessToken,
+        userToken,
+        userConfig,
+        bpStyle,
+        {
+          traktToMetas: deps.traktToMetas,
+          publicList: { listId: val },
+          skip: extra?.skip
+        }
+      );
+    }
+
     if (minR) params.append('vote_average.gte', minR);
     if (minVotes) params.append('vote_count.gte', minVotes);
     if (maxVotes) params.append('vote_count.lte', maxVotes);
@@ -1044,6 +1107,37 @@ if (hour >= 6 && hour < 12) {
   includeAdult: resolveCatalogIncludeAdult(catalogId, includeAdult)
 });
 switch(def.handler) {
+    case "tmdb_director": {
+      // Opt-in, strict filmmaker credits for Kaptain-derived DEV catalogs.
+      // TMDB discover with_crew includes writers/producers, not only directors.
+      if (!def.strictDirectorCredits) break;
+      if (!Number.isInteger(def.personId) || def.personId <= 0) return { metas: [] };
+      const credits = await fetchCached(
+        `https://api.themoviedb.org/3/person/${def.personId}/movie_credits?api_key=${TMDB_KEY}`
+      );
+      const seenIds = new Set();
+      const directed = (Array.isArray(credits?.crew) ? credits.crew : []).filter(function(movie) {
+        if (movie.job !== "Director" || !movie.id || seenIds.has(movie.id)) return false;
+        seenIds.add(movie.id);
+        return true;
+      });
+      if (extra?.sort === "release_date_desc" || sortBy === "primary_release_date.desc") {
+        directed.sort((a,b) => (b.release_date||"").localeCompare(a.release_date||""));
+      } else if (sortBy === "vote_average.desc") {
+        directed.sort((a,b) => (b.vote_average||0)-(a.vote_average||0));
+      } else {
+        directed.sort((a,b) => (b.popularity||0)-(a.popularity||0));
+      }
+      const pageNo = Math.max(1, parseInt(page, 10) || 1);
+      return {
+        // Preserve international directors' original-language films.
+        metas: await resultsToMetas(
+          directed.slice((pageNo-1)*40, pageNo*40),
+          "movie", false, language, rpdbKey, tpKey,
+          excludeUnreleased, fanartKey, omdbKey, bpStyle, false
+        )
+      };
+    }
     case"tmdb_collection": {
       let parts = (await fetchCached(`https://api.themoviedb.org/3/collection/${def.collectionId}?api_key=${TMDB_KEY}`)).parts || [];
       if(extra?.sort === "release_date_desc") parts = parts.slice().sort((a,b) => (b.release_date||"").localeCompare(a.release_date||""));
@@ -1311,21 +1405,84 @@ default:
     allResults = applyCatalogOverride(allResults, rowOverride);
   }
 
-  // An explicit sort override is a deliberate user choice — the daily
-  // shuffle would just scramble it right back out again.
-  if (
-    def.handler !== "tmdb_discover" &&
-    !rowOverride?.sortBy &&
-    shouldShuffleCatalog(catalogId, extra)
-  ) {
-    const shuffleSeed = [
-      catalogId,
-      type,
-      startPage,
-      getDailyShuffleKey()
-    ].join(":");
+  // An explicit sort override is a deliberate user choice — shuffling would
+  // just scramble that choice back out again. Explicit row shuffle settings
+  // win over the catalog's default rotation behaviour; inherit keeps legacy
+  // behaviour unchanged.
+  if (!rowOverride?.sortBy) {
+    const shuffleMode = rowOverride?.shuffleMode || "inherit";
+    let shuffleKey = null;
 
-    allResults = seededShuffle(allResults, shuffleSeed);
+    if (shuffleMode === "fixed") {
+      shuffleKey = "fixed";
+    } else if (shuffleMode === "daily") {
+      shuffleKey = getDailyShuffleKey();
+    } else if (shuffleMode === "weekly") {
+      shuffleKey = getCatalogRotationKey("weekly");
+    } else if (
+      shuffleMode === "inherit" &&
+      def.handler !== "tmdb_discover" &&
+      shouldShuffleCatalog(catalogId, extra)
+    ) {
+      shuffleKey = getDailyShuffleKey();
+    }
+
+    if (shuffleKey) {
+      const shuffleSeed = [
+        catalogId,
+        type,
+        startPage,
+        shuffleKey
+      ].join(":");
+
+      allResults = seededShuffle(allResults, shuffleSeed);
+    }
+  }
+
+  const artworkMode = rowOverride?.artworkMode || "inherit";
+  const rowArtwork = {
+    rpdbKey,
+    tpKey,
+    fanartKey,
+    omdbKey,
+    bpStyle
+  };
+
+  // Row-level artwork selection only chooses among providers already configured
+  // on the profile. It never stores or invents provider credentials itself.
+  switch (artworkMode) {
+    case "original":
+      rowArtwork.rpdbKey = null;
+      rowArtwork.tpKey = null;
+      rowArtwork.fanartKey = null;
+      rowArtwork.omdbKey = null;
+      rowArtwork.bpStyle = null;
+      break;
+    case "styled":
+      rowArtwork.rpdbKey = null;
+      rowArtwork.tpKey = null;
+      rowArtwork.fanartKey = null;
+      rowArtwork.omdbKey = null;
+      break;
+    case "top":
+      rowArtwork.rpdbKey = null;
+      rowArtwork.fanartKey = null;
+      rowArtwork.omdbKey = null;
+      rowArtwork.bpStyle = null;
+      break;
+    case "rpdb":
+      rowArtwork.tpKey = null;
+      rowArtwork.fanartKey = null;
+      rowArtwork.omdbKey = null;
+      rowArtwork.bpStyle = null;
+      break;
+    case "fanart":
+      rowArtwork.rpdbKey = null;
+      rowArtwork.tpKey = null;
+      rowArtwork.bpStyle = null;
+      break;
+    default:
+      break;
   }
 
   return {
@@ -1339,12 +1496,12 @@ default:
         ? false
         : filterLang,
       language,
-      rpdbKey,
-      tpKey,
+      rowArtwork.rpdbKey,
+      rowArtwork.tpKey,
       excludeUnreleased,
-      fanartKey,
-      omdbKey,
-      bpStyle,
+      rowArtwork.fanartKey,
+      rowArtwork.omdbKey,
+      rowArtwork.bpStyle,
       def.handler === "tmdb_actor"
         ? false
         : digitalReleaseOnly

@@ -1,4 +1,4 @@
-# Ultra MAX — Self-Host 8.1.4
+# Ultra MAX — Self-Host 8.1.6
 
 **Ultra MAX is a free, customisable discovery, catalog and metadata addon for Nuvio and Stremio.** This repository is the self-hostable edition of the project.
 
@@ -6,13 +6,13 @@ If you do not want to run your own instance, the maintained hosted service is at
 
 ## Current self-host release
 
-- Version: **8.1.4**
-- Updated: **26 September 2026**
+- Version: **8.1.6**
+- Updated: **5 December 2026**
 - Runtime: Node 20 + Docker
 - Persistence: local `/data` volume by default
 - Clients: Nuvio and Stremio
 
-This release brings the self-host edition back in line with the current Ultra MAX addon core while keeping production-only infrastructure disabled by default.
+This portable 8.1.6 release includes the manifest capability fix for issue #30, updated provider and metadata handling, stream formatting, and the Arvio collection API. It retains the self-host setup UI and portable account/recovery adapters from the previous edition; hosted-only account, artwork-animation and operational services are not included.
 
 ## Included
 
@@ -118,7 +118,7 @@ https://your-domain.example/auth/anilist/callback
 
 ## Nuvio collection sync
 
-Nuvio collection-write features require your own Nuvio application credentials where supported. Hosted Ultra MAX credentials are not distributed with the self-host edition. Leaving those credentials blank does not affect normal catalog/addon use.
+Nuvio collection-write features require your own Nuvio application credentials where supported. Hosted Ultra MAX credentials are not distributed with this release. Set NUVIO_ANON_KEY for server-side collection writes. Browser-based Nuvio sign-in and push use the /api/nuvio route; self-host operators must configure their own compatible Nuvio proxy and inject their own anon key there (or set the public window.ULTRAMAX_NUVIO_ANON_KEY in their own frontend). Leaving those credentials blank does not affect normal catalog/addon use.
 
 ## Persistence and backups
 

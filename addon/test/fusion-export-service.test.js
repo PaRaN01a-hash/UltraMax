@@ -326,7 +326,7 @@ test("manifest URL reflects the supplied base origin, with and without a profile
   );
   assert.equal(
     buildFusionManifestUrl("https://ultramax.vip", "TOK123", "profileA"),
-    "https://ultramax.vip/c/TOK123/manifest.json?profile=profileA"
+    "https://ultramax.vip/c/TOK123/p/profileA/manifest.json"
   );
   assert.equal(
     buildFusionManifestUrl("http://localhost:7099/", "TOK123", null),

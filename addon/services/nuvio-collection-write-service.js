@@ -21,9 +21,8 @@ const {
   rollbackCandidate
 } = require("./collection-collision-safe-write-service");
 
-const NUVIO_API_BASE = "https://api.nuvio.tv";
-const NUVIO_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI";
+const NUVIO_API_BASE = String(process.env.NUVIO_API_BASE || "https://api.nuvio.tv").replace(/\/+$/, "");
+const NUVIO_ANON_KEY = String(process.env.NUVIO_ANON_KEY || "").trim();
 const PLAN_SCHEMA_VERSION = 1;
 const PLAN_TTL_MS = 10 * 60 * 1000;
 const WRITE_WINDOW_MS = Number(
@@ -123,6 +122,7 @@ function publicPlan(plan) {
 class FixedNuvioCollectionAdapter {
   async request(path, accessToken, body, action, isWrite = false) {
     requireToken(accessToken);
+    if (!NUVIO_ANON_KEY) throw safeError("AUTHENTICATION_REQUIRED", "Configure NUVIO_ANON_KEY on the self-host server");
     try {
       const response = await axios({
         method: "POST",

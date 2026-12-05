@@ -6,7 +6,6 @@ const {
 } = require("../catalogs/catalog-defs");
 
 const UNSUPPORTED_CUSTOM_SOURCES = new Set([
-  "mdblist",
   "imdb"
 ]);
 
@@ -116,7 +115,12 @@ function sourceIsAvailable(sourceId, config, capabilities, catalogDefs, customMa
   if (customMaps.customMdbLists.has(id)) return capabilities.hasMdblist;
   if (customMaps.customTraktLists.has(id)) return true;
   if (customMaps.customCatalogs.has(id)) {
-    return !isUnsupportedCustomCatalog(customMaps.customCatalogs.get(id));
+    const custom = customMaps.customCatalogs.get(id);
+    if (isUnsupportedCustomCatalog(custom)) return false;
+    if (String(custom?.source || "").trim().toLowerCase() === "mdblist") {
+      return capabilities.hasMdblist;
+    }
+    return true;
   }
   return !isMdbCatalogId(id, catalogDefs) || capabilities.hasMdblist;
 }

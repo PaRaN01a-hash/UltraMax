@@ -536,6 +536,9 @@ async function semanticSearch(query, type = "movie") {
   ) {
     return null;
   }
+  // No live series vector index has been provisioned. Keep the working
+  // title-search fallback rather than querying a missing or mismatched index.
+  if (type === "series" && MEILI_SERIES_INDEX === "disabled") return null;
 
   /*
    * Search Intent V2 is now the primary semantic eligibility gate.

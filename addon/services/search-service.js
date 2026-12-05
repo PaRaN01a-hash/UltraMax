@@ -184,11 +184,11 @@ if (shouldUseSemanticSearch) {
           type,
           false,
           language,
-          rpdbKey,
-          tpKey,
+          null, // Search posters use reliable TMDB artwork, not optional overlays.
+          null,
           excludeUnreleased,
-          fanartKey,
-          omdbKey,
+          null,
+          null,
           null,
           digitalReleaseOnly
         )
@@ -368,11 +368,11 @@ console.log(
             type === "series" ? "series" : "movie",
             false,
             language,
-            rpdbKey,
-            tpKey,
+            null, // Search results use TMDB artwork to avoid broken optional poster URLs.
+            null,
             excludeUnreleased,
-            fanartKey,
-            omdbKey,
+            null,
+            null,
             null,
             digitalReleaseOnly
           )
@@ -481,11 +481,11 @@ if (cinemetaResp.status === 'fulfilled') {
             type,
             false,
             language,
-            rpdbKey,
-            tpKey,
+            null, // Search results use TMDB artwork to avoid broken optional poster URLs.
+            null,
             excludeUnreleased,
-            fanartKey,
-            omdbKey,
+            null,
+            null,
             null,
             digitalReleaseOnly
           )

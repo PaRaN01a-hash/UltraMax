@@ -67,7 +67,7 @@ const DEDICATED_ANIME_CATALOG_IDS = new Set([
   "pokemon_coll"
 ]);
 
-const DEDICATED_ANIME_PREFIXES = ["anilist_", "mal_", "kitsu_", "theme_anime_"];
+const DEDICATED_ANIME_PREFIXES = ["anilist_", "mal_", "kitsu_", "theme_anime_", "kaptain_anime_"];
 
 // Same row-dedication concept as anime, but simpler: indianCinemaFilter has
 // no "reduce" tier, so a dedicated row is either shown in full (allow) or

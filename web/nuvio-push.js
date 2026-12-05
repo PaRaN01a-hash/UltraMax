@@ -544,10 +544,11 @@ if (typeof window.ULTRAMAX_SHARED_WIZARD_CONTEXT_ENABLED === 'undefined') {
 })(window);
 
 const NUVIO_API_BASE = window.location.origin + '/api/nuvio';
-const NUVIO_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI';
+const NUVIO_ANON_KEY = String(window.ULTRAMAX_NUVIO_ANON_KEY || '');
 
 function nuvioHeaders(accessToken) {
-  const headers = { 'apikey': NUVIO_ANON_KEY, 'Content-Type': 'application/json', 'X-Client-Info': 'UltraMAX/1.0' };
+  const headers = { 'Content-Type': 'application/json', 'X-Client-Info': 'UltraMAX/1.0' };
+  if (NUVIO_ANON_KEY) headers.apikey = NUVIO_ANON_KEY;
   if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
   return headers;
 }

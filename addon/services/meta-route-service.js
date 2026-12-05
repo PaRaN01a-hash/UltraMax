@@ -36,6 +36,13 @@ async function handleConfiguredMeta(req, res, deps) {
   });
   const tmdbKey = runtimeTmdb.tmdbKey;
   const lang = config.language || "en-US";
+  // Include the selected profile language in every TMDB metadata lookup.
+  // The language stays in the URL, so fetchCached cannot reuse English data.
+  const fetchLocalizedTmdb = (url) => {
+    const tmdbUrl = new URL(url);
+    tmdbUrl.searchParams.set("language", lang);
+    return fetchCached(tmdbUrl.toString());
+  };
   const bpStyle = config.betterPostersStyle || null;
 
   try {
@@ -118,7 +125,7 @@ async function handleConfiguredMeta(req, res, deps) {
     let tmdbId = directTmdbMatch ? Number(directTmdbMatch[1]) : null;
 
     if (!tmdbId) {
-      const findRes = await fetchCached(
+      const findRes = await fetchLocalizedTmdb(
         `https://api.themoviedb.org/3/find/${id}?api_key=${tmdbKey}&external_source=imdb_id`
       );
 
@@ -151,7 +158,7 @@ async function handleConfiguredMeta(req, res, deps) {
       );
     }
 
-    const d = await fetchCached(
+    const d = await fetchLocalizedTmdb(
       `https://api.themoviedb.org/3/${tmdbType}/${tmdbId}?api_key=${tmdbKey}&append_to_response=credits&language=${lang}`
     );
 
@@ -213,7 +220,7 @@ async function handleConfiguredMeta(req, res, deps) {
       const seasonData = await Promise.all(
         seasons.map(async season => {
           try {
-            return await fetchCached(
+            return await fetchLocalizedTmdb(
               `https://api.themoviedb.org/3/tv/${tmdbId}/season/${season.season_number}?api_key=${tmdbKey}`
             );
           } catch {

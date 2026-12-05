@@ -380,11 +380,11 @@ function createProfileStoreAdapter(options = {}) {
         statement_timeout: config.timeoutMs
       });
       const existing = await client.query({
-        text: "SELECT 1 FROM profile_accounts WHERE token=$1 AND deleted_at IS NULL",
+        text: "SELECT id, deleted_at FROM profile_accounts WHERE token=$1 FOR UPDATE",
         values: [token],
         statement_timeout: config.timeoutMs
       });
-      if (existing.rowCount) {
+      if (existing.rowCount && !existing.rows[0].deleted_at) {
         counters.migrate_on_write_already_pg_races_total++;
         await client.query("ROLLBACK");
         client.release();
@@ -398,19 +398,37 @@ function createProfileStoreAdapter(options = {}) {
       await mutator(intended);
       intended = validateMutatedAccount(intended);
       const dto = transformAccount(token, intended, "legacy-migrate-on-write-v1");
-      const inserted = await client.query({
-        text: "INSERT INTO profile_accounts (token,password_hash,preauth,config_json,secrets_json,metadata_json,created_at,updated_at,last_accessed_at,source_checksum,source_version,source_revision) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,1) RETURNING id",
-        values: [token, dto.passwordHash, dto.preauth, JSON.stringify(dto.config), JSON.stringify(dto.secrets), JSON.stringify(dto.metadata), dto.metadata.createdAt || null, dto.metadata.updatedAt || null, dto.metadata.lastAccessed || null, dto.sourceChecksum, dto.sourceVersion],
-        statement_timeout: config.timeoutMs
-      });
-      const accountId = inserted.rows[0].id;
+      let accountId;
+      if (existing.rowCount) {
+        // A soft-deleted account retains its unique token. Restore it in-place,
+        // then revive/update profiles without violating uniqueness constraints.
+        accountId = existing.rows[0].id;
+        await client.query({
+          text: "UPDATE profile_accounts SET password_hash=$2,preauth=$3,config_json=$4::jsonb,secrets_json=$5::jsonb,metadata_json=$6::jsonb,created_at=$7,updated_at=$8,last_accessed_at=$9,source_checksum=$10,source_version=$11,source_revision=1,deleted_at=NULL WHERE id=$1",
+          values: [accountId, dto.passwordHash, dto.preauth, JSON.stringify(dto.config), JSON.stringify(dto.secrets), JSON.stringify(dto.metadata), dto.metadata.createdAt || null, dto.metadata.updatedAt || null, dto.metadata.lastAccessed || null, dto.sourceChecksum, dto.sourceVersion],
+          statement_timeout: config.timeoutMs
+        });
+      } else {
+        const inserted = await client.query({
+          text: "INSERT INTO profile_accounts (token,password_hash,preauth,config_json,secrets_json,metadata_json,created_at,updated_at,last_accessed_at,source_checksum,source_version,source_revision) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,1) RETURNING id",
+          values: [token, dto.passwordHash, dto.preauth, JSON.stringify(dto.config), JSON.stringify(dto.secrets), JSON.stringify(dto.metadata), dto.metadata.createdAt || null, dto.metadata.updatedAt || null, dto.metadata.lastAccessed || null, dto.sourceChecksum, dto.sourceVersion],
+          statement_timeout: config.timeoutMs
+        });
+        accountId = inserted.rows[0].id;
+      }
       for (const profile of dto.profiles) {
         await client.query({
-          text: "INSERT INTO profiles (account_id,profile_id,name,overrides_json,secrets_json,metadata_json,install_fingerprint,created_at,updated_at,deleted_at) VALUES ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,NULL)",
+          text: "INSERT INTO profiles (account_id,profile_id,name,overrides_json,secrets_json,metadata_json,install_fingerprint,created_at,updated_at,deleted_at) VALUES ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,NULL) ON CONFLICT (account_id,profile_id) DO UPDATE SET name=EXCLUDED.name,overrides_json=EXCLUDED.overrides_json,secrets_json=EXCLUDED.secrets_json,metadata_json=EXCLUDED.metadata_json,install_fingerprint=EXCLUDED.install_fingerprint,created_at=EXCLUDED.created_at,updated_at=EXCLUDED.updated_at,deleted_at=NULL",
           values: [accountId, profile.profileId, JSON.stringify(profile.name ?? null), JSON.stringify(profile.overrides), JSON.stringify(profile.secrets), JSON.stringify(profile.metadata), JSON.stringify(profile.installFingerprint ?? null), profile.createdAt || null, profile.updatedAt || null],
           statement_timeout: config.timeoutMs
         });
       }
+
+      await client.query({
+        text: "UPDATE profiles SET deleted_at=now() WHERE account_id=$1 AND deleted_at IS NULL AND NOT (profile_id=ANY($2::text[]))",
+        values: [accountId, dto.profiles.map(profile => profile.profileId)],
+        statement_timeout: config.timeoutMs
+      });
 
       const storedAccount = await client.query({
         text: "SELECT * FROM profile_accounts WHERE id=$1 AND deleted_at IS NULL",

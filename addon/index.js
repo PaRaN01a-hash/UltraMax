@@ -125,6 +125,7 @@ const MOTORSPORT_TORRENTS_ENABLED =
 const { handleNuvioManifest, handleCinemetaClone, handleMainManifest } = require("./services/manifest-route-service");
 const { handleTmdbPreview } = require("./services/tmdb-preview-service");
 const { registerConfigRoutes } = require("./services/config-route-service");
+const { registerArvioRoutes } = require("./services/arvio-route-service");
 const { registerUltraPlayManagerBridge } = require("./services/ultraplay-manager-bridge");
 const { registerAccountDeletionRoutes } = require("./services/account-deletion-service");
 const { createUltraPlayImportBackupStore } = require("./services/ultraplay-import-backup-service");
@@ -321,6 +322,7 @@ registerConfigRoutes(app, {
   createAccount,
   mutateAccount
 });
+registerArvioRoutes(app, { readConfig });
 registerAccountDeletionRoutes(app, {
   readConfig,
   deleteAccount,
