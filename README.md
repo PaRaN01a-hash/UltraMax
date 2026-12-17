@@ -1,4 +1,4 @@
-# Ultra MAX — Self-Host 8.1.6
+# Ultra MAX — Self-Host 8.1.7
 
 **Ultra MAX is a free, customisable discovery, catalog and metadata addon for Nuvio and Stremio.** This repository is the self-hostable edition of the project.
 
@@ -6,13 +6,13 @@ If you do not want to run your own instance, the maintained hosted service is at
 
 ## Current self-host release
 
-- Version: **8.1.6**
+- Version: **8.1.7**
 - Updated: **5 December 2026**
 - Runtime: Node 20 + Docker
 - Persistence: local `/data` volume by default
 - Clients: Nuvio and Stremio
 
-This portable 8.1.6 release includes the manifest capability fix for issue #30, updated provider and metadata handling, stream formatting, and the Arvio collection API. It retains the self-host setup UI and portable account/recovery adapters from the previous edition; hosted-only account, artwork-animation and operational services are not included.
+This portable 8.1.7 release adds search corrections, season zero specials, Portuguese (Portugal) metadata selection and provider resilience improvements. It also includes the manifest capability fix for issue #30, updated provider and metadata handling, stream formatting, and the Arvio collection API. It retains the self-host setup UI and portable account/recovery adapters from the previous edition; hosted-only account, artwork-animation and operational services are not included.
 
 ## Included
 
